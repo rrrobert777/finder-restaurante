@@ -98,6 +98,12 @@
   #panouCautare.strans > #zoneSalvate { display: none; }
   .profilCerere { font-size: .9rem; } .profilCerere select { min-height: 44px; font-size: 16px; }
   .profilCerere [hidden] { display: none; }
+  .fraze summary { cursor: pointer; font-weight: 600; color: var(--link); min-height: 44px; display: flex; align-items: center; }
+  .fraze dt { font-size: .85rem; color: var(--slab); margin-top: 8px; }
+  .fraze dd { margin: 2px 0 0; font-size: 1.1rem; font-weight: 600; }
+  .copie { margin-top: 12px; }
+  .copie label.buton-link { cursor: pointer; background: transparent; border: 1px solid var(--chenar); color: var(--link); font-weight: 600; font-size: 14px; }
+  #panouGrup { scroll-margin-top: calc(var(--sus) + 8px); }
   .curand { color: var(--portocaliu); font-weight: 700; }
   .lema { margin: 4px 2px 10px; font-size: .95rem; color: var(--slab); }
   #btnTema { flex: none; background: transparent; color: var(--text); border: 2px solid var(--text); border-radius: 22px; padding: 4px 14px; min-height: 44px; font-size: 14px; }
@@ -366,6 +372,7 @@
       </div>
       <blockquote id="textCerere" class="cerere" lang="tr"></blockquote>
       <button id="btnCopiazaCerere" class="secundar" type="button">📋 Copiază textul</button>
+      <details class="fraze"><summary>💬 Alte fraze utile la restaurant</summary><dl id="frazeGhid"></dl></details>
       <p><strong>Ce să urmărești:</strong></p>
       <ul class="mic">
         <li>Cere carne, pește sau ouă simple (sare, ulei), nemarinate, fără făină și fără sosuri.</li>
@@ -389,6 +396,7 @@
           <select class="selGen"><option value="m">El</option><option value="f">Ea</option></select></label>
       </div>
       <blockquote id="textTara" class="cerere"></blockquote>
+      <details class="fraze"><summary>💬 Alte fraze utile la restaurant</summary><dl id="frazeTara"></dl></details>
       <div class="rand">
         <button id="btnCopiazaTara" type="button" class="secundar">Copiază textul</button>
         <button id="btnAscundeTara" type="button" class="secundar">Ascunde</button>
@@ -403,6 +411,7 @@
   <div id="sugestii" class="panou" hidden></div>
   <section id="panouFavorite" hidden aria-label="Favoritele mele"></section>
   <section id="panouJurnal" hidden aria-label="Jurnalul meu de mese"></section>
+  <section id="panouGrup" hidden aria-label="Lista primită de la grup"></section>
   <div id="foame" aria-live="polite"></div>
   <div id="zonaHarta" hidden>
     <div id="harta" role="region" aria-label="Harta locurilor"></div>
@@ -420,8 +429,10 @@
     <div class="chips" id="chips" role="group" aria-label="Căutări rapide"></div>
     <div class="bife-filtre">
       <label><input type="checkbox" id="fDeschis"> <span id="textDeschis">Doar deschise acum</span></label>
+      <label id="etNecunoscut" hidden><input type="checkbox" id="fNecunoscut"> și cele cu program necunoscut</label>
       <label><input type="checkbox" id="fFav"> Doar favorite ⭐</label>
       <label><input type="checkbox" id="fGluten"> 🌾 Doar fără gluten</label>
+      <label id="etStrict" hidden><input type="checkbox" id="fStrict"> doar cele confirmate în hartă</label>
     </div>
     <p id="notaGluten" class="mic" hidden>Pentru celiaci: „fără gluten” din OpenStreetMap nu garantează că e sigur (vase comune, făină în aer). Sună și întreabă dacă au bucătărie separată.</p>
     <p id="notaDieta" class="mic" hidden>La dietă apar doar locurile care spun asta în harta OpenStreetMap. Multe locuri nu au datele completate, deci lista poate fi scurtă. Întreabă oricum la restaurant.</p>
@@ -437,6 +448,7 @@
           <option value="veg">Vegetariană</option>
           <option value="vegan">Vegană</option>
           <option value="halal">Halal</option>
+          <option value="lactoza">Fără lactoză</option>
         </select>
         <label for="fSort">Sortare:</label>
         <select id="fSort">
@@ -739,6 +751,8 @@ function categorie(tags) {
   if (a === "fast_food") return "Fast-food";
   if (a === "restaurant") return "Restaurant";
   if (a === "food_court") return "Food court";
+  if (a === "pharmacy") return "Farmacie";
+  if (s) return "Magazin";
   return "Alt loc de mâncat";
 }
 
@@ -775,6 +789,12 @@ function detalii(tags) {
   if (tags["diet:vegetarian"] === "yes" || tags["diet:vegetarian"] === "only") r.push("Opțiuni vegetariene");
   if (tags["diet:vegan"] === "yes" || tags["diet:vegan"] === "only") r.push("Opțiuni vegane");
   if (tags["diet:halal"] === "yes" || tags["diet:halal"] === "only") r.push("Halal (după OSM)");
+  if (daSau(tags["diet:lactose_free"])) r.push("Fără lactoză (după OSM)");
+  if (tags.dog === "yes" || tags.dog === "leashed") r.push("🐕 Câini acceptați");
+  if (tags.reservation === "yes" || tags.reservation === "recommended" || tags.reservation === "required") r.push(tags.reservation === "required" ? "Doar cu rezervare" : "Primește rezervări");
+  const card = tags["payment:cards"] || tags["payment:credit_cards"] || tags["payment:debit_cards"];
+  if (card === "yes") r.push("💳 Card");
+  else if (card === "no" && tags["payment:cash"] === "yes") r.push("💵 Doar numerar");
   return r;
 }
 
@@ -793,7 +813,7 @@ function construiesteLoc(id, lat, lon, tags, centru) {
     site: tags.website || tags["contact:website"] || "",
     bucatarie: (tags.cuisine || "").replace(/;/g, ", ").replace(/_/g, " "),
     detalii: detalii(tags),
-    dieta: { veg: daSau(tags["diet:vegetarian"]) || daSau(tags["diet:vegan"]), vegan: daSau(tags["diet:vegan"]), halal: daSau(tags["diet:halal"]) },
+    dieta: { veg: daSau(tags["diet:vegetarian"]) || daSau(tags["diet:vegan"]), vegan: daSau(tags["diet:vegan"]), halal: daSau(tags["diet:halal"]), lactoza: daSau(tags["diet:lactose_free"]) },
     gluten: nivelGluten(tags)
   };
 }
@@ -878,7 +898,8 @@ function construiesteInterogareGluten(lat, lon, raza) {
   const a = "(around:" + raza + "," + lat.toFixed(6) + "," + lon.toFixed(6) + ")";
   return "[out:json][timeout:45];\n(\n" +
     '  nwr["diet:gluten_free"~"^(yes|only)$"]["amenity"~"^(restaurant|fast_food|cafe|bar|pub|biergarten|food_court|ice_cream)$"]' + a + ";\n" +
-    '  nwr["diet:gluten_free"~"^(yes|only)$"]["shop"~"^(bakery|pastry|confectionery|ice_cream)$"]' + a + ";\n" +
+    '  nwr["diet:gluten_free"~"^(yes|only)$"]["shop"]' + a + ";\n" +
+    '  nwr["diet:gluten_free"~"^(yes|only)$"]["amenity"="pharmacy"]' + a + ";\n" +
     '  nwr["name"~"gluten|glutensiz|senza glutine|sans gluten|glutenfri|sin gluten",i]["amenity"~"^(restaurant|fast_food|cafe|bar|pub|food_court|ice_cream)$"]' + a + ";\n" +
     '  nwr["name"~"gluten|glutensiz|senza glutine|sans gluten|glutenfri|sin gluten",i]["shop"~"^(bakery|pastry|confectionery)$"]' + a + ";\n" +
     ");\nout tags center qt;";
@@ -1295,9 +1316,9 @@ function filtreaza() {
   return sorteaza(toateLocurile.filter(l =>
     (tip === "*" || l.categorie === tip) &&
     l.distanta <= max &&
-    (!el.fDeschis.checked || esteDeschis(l.zileProgram, moment) === true) &&
+    (!el.fDeschis.checked || esteDeschis(l.zileProgram, moment) === true || ($("fNecunoscut").checked && esteDeschis(l.zileProgram, moment) === null)) &&
     (!el.fFav.checked || esteFavorit(l.id)) &&
-    (!el.fGluten.checked || (l.gluten !== null && l.gluten !== undefined && l.gluten >= 0)) &&
+    (!el.fGluten.checked || (l.gluten !== null && l.gluten !== undefined && l.gluten >= ($("fStrict").checked ? 1 : 0))) &&
     (!el.fDieta.value || (l.dieta && l.dieta[el.fDieta.value])) &&
     potrivesteText(l, el.fText.value)), el.fSort.value, moment);
 }
@@ -1345,6 +1366,11 @@ const linkNavigare = l => "https://www.google.com/maps/dir/?api=1&destination=" 
 const linkHarta = l => "https://www.openstreetmap.org/?mlat=" + l.lat.toFixed(6) + "&mlon=" + l.lon.toFixed(6) +
                        "#map=19/" + l.lat.toFixed(6) + "/" + l.lon.toFixed(6);
 const linkEditare = l => { const [tip, nr] = l.id.split("/"); return "https://www.openstreetmap.org/edit?" + tip + "=" + nr; };
+// Caută meniul localului pe web (nume + oraș), fără cheie și fără cont
+const linkMeniu = l => {
+  const oras = ((l.adresa || "").split(",").pop() || (centru && centru.eticheta ? centru.eticheta.split(",")[0] : "")).trim();
+  return "https://www.google.com/search?q=" + encodeURIComponent((l.nume + " " + oras + " meniu menu").trim());
+};
 const idDom = id => "loc-" + id.replace("/", "-");
 
 // cuId = true doar pentru lista principală (ca harta să poată sări la card, fără identificatori dublați)
@@ -1365,6 +1391,7 @@ function cardLoc(l, acum, cuId) {
              '<a class="buton-link" href="' + esc(linkHarta(l)) + '" target="_blank" rel="noopener noreferrer">🗺️ Hartă</a>';
   const site = l.site ? urlSigur(l.site) : null;
   if (site) butoane += '<a class="buton-link" href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">🌐 Site</a>';
+  if (l.nume) butoane += '<a class="buton-link" href="' + esc(linkMeniu(l)) + '" target="_blank" rel="noopener noreferrer">🍽️ Meniu</a>';
 
   const lipsa = !l.previzualizare && (!l.program || !l.adresa);
   const dm = isFinite(l.distanta) ? formatDistanta(l.distanta).split(" ") : null;
@@ -1564,8 +1591,57 @@ function arataFavorite() {
   const acum = new Date();
   el.panouFavorite.innerHTML = '<h2 style="font-size:1.1rem;margin:4px 0 8px">⭐ Favoritele mele (' + lista.length + ")</h2>" +
     (lista.length
-      ? "<ol>" + lista.map(l => cardLoc(l, acum)).join("") + "</ol>"
-      : '<div class="loc">Nu ai încă favorite. Apasă ☆ din dreapta unui loc ca să-l salvezi aici.</div>');
+      ? '<div class="rand"><button type="button" id="btnGrup" class="secundar">👥 Trimite lista grupului</button></div>' +
+        '<p class="mic">Prietenii primesc un link cu aceste locuri și îți răspund în chat cu numărul ales.</p>' +
+        "<ol>" + lista.map(l => cardLoc(l, acum)).join("") + "</ol>"
+      : '<div class="loc">Nu ai încă favorite. Apasă ☆ din dreapta unui loc ca să-l salvezi aici. Apoi le poți trimite grupului, ca să alegeți împreună.</div>');
+  const b = $("btnGrup");
+  if (b) b.addEventListener("click", () => trimiteGrupului(lista.slice(0, 8)));
+}
+// Lista e pusă chiar în link (după #), deci nu trece prin niciun server al nostru
+async function trimiteGrupului(lista) {
+  const date = lista.map(l => [String(l.nume || "").slice(0, 60), +l.lat.toFixed(5), +l.lon.toFixed(5), String(l.categorie || "").slice(0, 30)]);
+  const cod = btoa(unescape(encodeURIComponent(JSON.stringify(date)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const baza = /^https?:/.test(location.href) ? location.href.split("#")[0] : "https://rrrobert777.github.io/finder-restaurante/";
+  const url = baza + "#grup=" + cod;
+  const text = "Unde mâncăm? Alege un număr:\n" + lista.map((l, i) => (i + 1) + ". " + (l.nume || "loc fără nume")).join("\n");
+  if (navigator.share) {
+    try { await navigator.share({ title: "Unde mâncăm?", text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const ok = await copiaza(text + "\n" + url);
+  setStare(ok ? "✔ Am copiat lista și link-ul. Lipește-le în grupul de WhatsApp." : "Nu am putut copia automat.", ok ? "ok" : "atentie");
+}
+function arataListaGrup() {
+  const m = /#grup=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!m) return;
+  let date;
+  try {
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    date = JSON.parse(decodeURIComponent(escape(atob(b64 + "===".slice((b64.length + 3) % 4)))));
+  } catch (e) { date = null; }
+  if (!Array.isArray(date) || !date.length) return;
+  const cutie = $("panouGrup");
+  const li = date.slice(0, 8).filter(x => Array.isArray(x) && isFinite(x[1]) && isFinite(x[2])).map((x, i) => {
+    const l = { lat: +x[1], lon: +x[2] };
+    return '<li class="loc"><div class="cap"><div class="num"><b>' + (i + 1) + '</b></div><h3>' + esc(String(x[0] || "Loc fără nume")) + "</h3></div>" +
+      '<div class="tip"><span class="eticheta">' + esc(String(x[3] || "")) + "</span></div>" +
+      '<div class="linkuri"><a class="buton-link" href="' + esc(linkNavigare(l)) + '" target="_blank" rel="noopener noreferrer">🧭 Navigare</a>' +
+      '<a class="buton-link" href="' + esc(linkHarta(l)) + '" target="_blank" rel="noopener noreferrer">🗺️ Hartă</a></div>' +
+      '<div class="actiuni"><button type="button" data-vot="' + (i + 1) + '">✅ Aleg ' + (i + 1) + "</button></div></li>";
+  }).join("");
+  cutie.innerHTML = '<h2 style="font-size:1.1rem;margin:4px 0 8px">👥 Unde mâncăm? Lista primită</h2>' +
+    '<p class="mic">Alege un loc și trimite răspunsul în chat.</p><ol>' + li + "</ol>";
+  cutie.hidden = false;
+  cutie.addEventListener("click", async ev => {
+    const b = ev.target.closest("[data-vot]");
+    if (!b) return;
+    const nume = b.closest("li").querySelector("h3").textContent;
+    const text = "Votez " + b.dataset.vot + ": " + nume;
+    if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    const ok = await copiaza(text);
+    setStare(ok ? "✔ Am copiat „" + text + "”. Lipește-l în chat." : text, ok ? "ok" : "info");
+  });
+  setTimeout(() => deruleaza(cutie, { block: "start" }), 300);
 }
 el.btnFavorite.addEventListener("click", () => {
   const arata = el.panouFavorite.hidden;
@@ -1980,6 +2056,26 @@ function textCerere(l) {
   };
   return T[l];
 }
+// Fraze scurte pentru restaurant: româna ca să știi ce arăți, apoi limba aleasă
+const FRAZE = [
+  { ro: "Masă pentru 2, vă rog.", tr: "İki kişilik bir masa, lütfen.", it: "Un tavolo per due, per favore.", en: "A table for two, please." },
+  { ro: "Ce ingrediente are acest fel?", tr: "Bu yemeğin içinde neler var?", it: "Quali ingredienti ci sono in questo piatto?", en: "What ingredients are in this dish?" },
+  { ro: "Conține gluten, lactoză sau nuci?", tr: "Gluten, laktoz veya kuruyemiş içeriyor mu?", it: "Contiene glutine, lattosio o frutta a guscio?", en: "Does it contain gluten, lactose or nuts?" },
+  { ro: "Fără carne de porc, vă rog.", tr: "Domuz eti olmasın, lütfen.", it: "Senza carne di maiale, per favore.", en: "No pork, please." },
+  { ro: "Aveți meniu în engleză?", tr: "İngilizce menünüz var mı?", it: "Avete un menù in inglese?", en: "Do you have an English menu?" },
+  { ro: "Pot plăti cu cardul?", tr: "Kartla ödeyebilir miyim?", it: "Posso pagare con la carta?", en: "Can I pay by card?" },
+  { ro: "La pachet, vă rog.", tr: "Paket olsun, lütfen.", it: "Da portare via, per favore.", en: "To take away, please." },
+  { ro: "Unde este toaleta?", tr: "Tuvalet nerede?", it: "Dov'è il bagno?", en: "Where is the toilet?" },
+  { ro: "Nota, vă rog.", tr: "Hesap, lütfen.", it: "Il conto, per favore.", en: "The bill, please." }
+];
+function arataFraze(cutie, l) {
+  cutie.textContent = "";
+  for (const f of FRAZE) {
+    const dt = document.createElement("dt"); dt.textContent = f.ro;
+    const dd = document.createElement("dd"); dd.textContent = f[l] || f.en; dd.setAttribute("lang", l === "ro" ? "ro" : l);
+    cutie.append(dt, dd);
+  }
+}
 function sincronizeazaProfilCerere() {
   document.querySelectorAll(".selCine").forEach(x => { x.value = profilCerere.cine; });
   document.querySelectorAll(".selGen").forEach(x => { x.value = profilCerere.gen; });
@@ -1996,6 +2092,7 @@ function arataTextCerere() {
   el.textCerere.textContent = textCerere(l);
   el.textCerere.setAttribute("lang", l);
   document.querySelectorAll("#ghidCerere .spGen").forEach(x => { x.hidden = l !== "it"; });
+  arataFraze($("frazeGhid"), l);
 }
 el.ghidCerere.addEventListener("toggle", () => {
   if (el.ghidCerere.open) { el.limbaCerere.value = limbaImplicita(); arataTextCerere(); }
@@ -2048,8 +2145,11 @@ el.fDist.addEventListener("change", () => {
   if (el.fDist.value === "alta") el.fDistAlta.focus();
 });
 const refiltreaza = () => { cateAfisate = PE_PAGINA; afiseaza(); };
-[el.fTip, el.fDist, el.fDeschis, el.fFav, el.fGluten, el.fSort, el.fDieta].forEach(x => x.addEventListener("change", () => {
+[el.fTip, el.fDist, el.fDeschis, el.fFav, el.fGluten, el.fSort, el.fDieta, $("fNecunoscut"), $("fStrict")].forEach(x => x.addEventListener("change", () => {
   el.notaGluten.hidden = !el.fGluten.checked;
+  $("etStrict").hidden = !el.fGluten.checked;
+  $("etNecunoscut").hidden = !el.fDeschis.checked;
+  if (x === el.fGluten || x === el.fDieta || x === $("fStrict")) salveazaProfil();
   $("notaDieta").hidden = !el.fDieta.value;
   refiltreaza();
   if (x === el.fSort) salveazaPreferinte();
@@ -2089,6 +2189,16 @@ actualizeazaButonTema();
 
 // --- Banda de sus: fixă, arată câte locuri sunt ---
 let nrDeschise = 0, nrPotrivite = 0;
+// „Profilul meu”: fără gluten și dieta rămân alese și data viitoare
+function salveazaProfil() { scrieStocat("profil", { gluten: el.fGluten.checked, strict: $("fStrict").checked, dieta: el.fDieta.value }); }
+function incarcaProfil() {
+  const p = citesteStocat("profil");
+  if (!p) return;
+  el.fGluten.checked = !!p.gluten; $("fStrict").checked = !!p.strict;
+  if ([...el.fDieta.options].some(o => o.value === p.dieta)) el.fDieta.value = p.dieta;
+  el.notaGluten.hidden = !el.fGluten.checked; $("etStrict").hidden = !el.fGluten.checked;
+  $("notaDieta").hidden = !el.fDieta.value;
+}
 function actualizeazaBanda(potrivite, acum) {
   let t = "aproape de tine";
   if (potrivite && potrivite.length) {
@@ -2184,7 +2294,44 @@ function arataJurnal() {
           '<div class="mic">' + esc(r.categorie || "") + " · " + new Date(r.t).toLocaleDateString("ro-RO", { day: "numeric", month: "long" }) + "</div>" +
           (r.v ? '<div class="revsum v-' + esc(r.v) + '">' + esc(NUME_VERDICT[r.v] || "") + "</div>" : "") +
           (notite[r.id] ? '<div class="nota">📝 ' + esc(notite[r.id]) + "</div>" : "") + "</div></li>").join("") + "</ol>"
-      : '<div class="loc">Încă nimic aici. Apasă „⭐ Dă o notă” pe un loc unde ai mâncat și apare în jurnal.</div>');
+      : '<div class="loc">Încă nimic aici. Apasă „⭐ Dă o notă” pe un loc unde ai mâncat și apare în jurnal.</div>') +
+    '<div class="copie"><p class="mic">Notele, notițele, favoritele și zonele stau doar pe telefonul tău. Safari le poate șterge dacă nu deschizi aplicația o vreme, mai ales dacă nu e pe ecranul principal. Păstrează o copie:</p>' +
+    '<div class="rand"><button type="button" id="btnCopieSalveaza" class="secundar">💾 Salvează o copie</button>' +
+    '<label class="buton-link secundar" for="fisierCopie">📂 Încarcă o copie</label>' +
+    '<input type="file" id="fisierCopie" accept="application/json,.json" class="sr"></div></div>';
+  $("btnCopieSalveaza").addEventListener("click", salveazaCopie);
+  $("fisierCopie").addEventListener("change", ev => { if (ev.target.files[0]) incarcaCopie(ev.target.files[0]); });
+}
+function salveazaCopie() {
+  const date = { aplicatie: "Mananc", versiune: 1, salvat: new Date().toISOString(),
+                 favorite, notite, recenzii, zone: zoneSalvate, profil: citesteStocat("profil") };
+  const blob = new Blob([JSON.stringify(date, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Mananc copie " + new Date().toISOString().slice(0, 10) + ".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStare("✔ Am făcut copia. Pe iPhone o găsești în aplicația Fișiere, la Descărcări.", "ok");
+}
+function incarcaCopie(fisier) {
+  const r = new FileReader();
+  r.onload = () => {
+    let d;
+    try { d = JSON.parse(r.result); } catch (e) { d = null; }
+    if (!d || d.aplicatie !== "Mananc") { setStare("Fișierul ales nu e o copie din această aplicație.", "eroare"); return; }
+    const obiect = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+    // unim, nu ștergem: ce ai deja pe telefon rămâne; la aceeași notă păstrăm varianta mai nouă
+    Object.assign(favorite, obiect(d.favorite));
+    for (const [k, v] of Object.entries(obiect(d.notite))) if (!notite[k] && typeof v === "string") notite[k] = v;
+    for (const [k, v] of Object.entries(obiect(d.recenzii))) if (v && (!recenzii[k] || (v.t || 0) > (recenzii[k].t || 0))) recenzii[k] = v;
+    if (Array.isArray(d.zone)) for (const z of d.zone) {
+      if (z && typeof z.nume === "string" && isFinite(z.lat) && isFinite(z.lon) && !zoneSalvate.some(y => y.nume === z.nume) && zoneSalvate.length < 6) zoneSalvate.push({ nume: z.nume, lat: +z.lat, lon: +z.lon });
+    }
+    scrieStocat("favorite", favorite); scrieStocat("notite", notite); scrieStocat("recenzii", recenzii);
+    scrieZone(); arataZoneSalvate(); arataJurnal(); reafiseazaTot();
+    setStare("✔ Am încărcat copia: " + Object.keys(obiect(d.recenzii)).length + " note și " + Object.keys(obiect(d.favorite)).length + " favorite.", "ok");
+  };
+  r.readAsText(fisier);
 }
 
 // --- Panoul de căutare: după rezultate rămâne doar o linie „zonă · rază · Schimbă” ---
@@ -2228,6 +2375,7 @@ function actualizeazaTara() {
   el.titluTara.textContent = "Ești " + NUME_TARA[t] + ": cererea pentru personal, în " + (t === "it" ? "italiană" : "turcă");
   el.textTara.textContent = textCerere(t);
   document.querySelectorAll("#bannerTara .spGen").forEach(x => { x.hidden = t !== "it"; });
+  arataFraze($("frazeTara"), t);
   el.textTara.setAttribute("lang", t);
   el.bannerTara.dataset.tara = t;
   el.bannerTara.hidden = false;
@@ -2242,6 +2390,7 @@ actualizeazaTara();
 // La pornire: refacem ultima căutare din memorie (instant, fără internet), dacă e destul de nouă
 construiesteZileCand();
 stareRetea();
+incarcaProfil();
 (function pornire() {
   const p = incarcaPreferinte();
   if (!p || !p.centru) return;
@@ -2257,6 +2406,7 @@ stareRetea();
                  ". Apasă 🔄 pentru date noi.", "");
 })();
 pornit = true;
+arataListaGrup();
 
 // Sfat o singură dată, doar pe iPhone/iPad în Safari, dacă aplicația nu e deja pe ecranul principal
 (function sfatInstalare() {
